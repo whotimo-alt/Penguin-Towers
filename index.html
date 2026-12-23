@@ -49,18 +49,20 @@ const TOWERS={
   cannon:{name:'Cannon',cost:80,dmg:16,rate:.6,range:2.1,splash:1,color:'#444b57'},
   frost:{name:'Frost',cost:60,dmg:4,rate:1,range:2,slow:.55,color:'#4aa8e0'}
 };
+// [name, text, effect, max copies per run]
 const CARDS=[
-  ['Sharp arrows','Archers deal 25% more damage',m=>m.archer*=1.25],
-  ['Black powder','Cannons deal 25% more damage',m=>m.cannon*=1.25],
-  ['Wider blasts','Cannon blast radius +30%',m=>m.splash*=1.3],
-  ['Deep freeze','Frost slows harder and longer',m=>{m.slow*=.85;m.chill+=.6}],
-  ['Spyglass','All towers get +8% range',m=>m.range*=1.08],
-  ['Drill sergeant','All towers fire 12% faster',m=>m.rate*=1.12],
-  ['Masonry','Building and upgrading cost 12% less',m=>m.cost*=.88],
-  ['Bounty board','+2 gold for every kill',m=>m.bounty+=2],
-  ['War chest','Start each battle with 40 more gold',m=>m.start+=40],
-  ['Repairs','Restore 6 keep health now',()=>run.hp=Math.min(25,run.hp+6)],
-  ['Veterans','New towers start at level 2',m=>m.vet=1]
+  ['Sharp arrows','Archers deal 15% more damage',m=>m.archer+=.15,2],
+  ['Black powder','Cannons deal 15% more damage',m=>m.cannon+=.15,2],
+  ['Wider blasts','Cannon blast radius +15%',m=>m.splash+=.15,2],
+  ['Deep freeze','Frost slow lasts 0.3s longer',m=>m.chill+=.3,2],
+  ['Spyglass','All towers get +5% range',m=>m.range+=.05,2],
+  ['Drill sergeant','All towers fire 7% faster',m=>m.rate+=.07,2],
+  ['Masonry','Building and upgrading cost 7% less',m=>m.cost-=.07,2],
+  ['Bounty board','+1 gold for every kill',m=>m.bounty+=1,2],
+  ['War chest','Start each battle with 25 more gold',m=>m.start+=25,2],
+  ['Veterans','The first tower in each battle starts at level 2',m=>m.vet=1,1],
+  ['Repairs','Restore 4 keep health now',()=>run.hp=Math.min(25,run.hp+4),99],
+  ['Salvage','Gain 60 gold now, or next battle',()=>{if(battle)battle.gold+=60;else run.purse+=60},99]
 ];
 const KINDS={battle:['Battle',3],elite:['Elite',4],camp:['Camp',0],boss:['Boss',4]};
 const rnd=n=>Math.floor(Math.random()*n);
@@ -76,7 +78,7 @@ function screen(title,text,options){
   $('over').hidden=false;
 }
 function newRun(){
-  run={hp:20,act:1,row:-1,col:1,mods:{archer:1,cannon:1,frost:1,splash:1,slow:1,chill:0,range:1,rate:1,cost:1,bounty:0,start:0,vet:0},cards:[]};
+  run={hp:20,act:1,row:-1,col:1,mods:{archer:1,cannon:1,frost:1,splash:1,slow:1,chill:0,range:1,rate:1,cost:1,bounty:0,start:0,vet:0},cards:[],purse:0};
   makeMap();showMap();
 }
 function makeMap(){
@@ -114,7 +116,7 @@ function camp(){
     ['Train','Pick an upgrade',()=>offer(showMap)]]);
 }
 function offer(next){
-  const pool=CARDS.filter(c=>!(c[0]==='Veterans'&&run.mods.vet));
+  const pool=CARDS.filter(c=>run.cards.filter(n=>n===c[0]).length<c[3]);
   const three=pool.sort(()=>Math.random()-.5).slice(0,3);
   screen('Choose an upgrade','It lasts for the whole run.',three.map(([name,text,apply])=>[name,text,()=>{
     apply(run.mods);run.cards.push(name);$('over').hidden=true;next();hud();
@@ -139,23 +141,26 @@ function startBattle(kind){
     const k=rnd(COLS)+','+rnd(ROWS);
     if(!onPath.has(k)&&!rocks.has(k)&&!hills.has(k))(rocks.size<7?rocks:hills).add(k);
   }
-  battle={kind,path,onPath,rocks,hills,towers:[],foes:[],shots:[],queue:[],wave:0,waves:KINDS[kind][1],active:false,timer:0,gold:120+run.mods.start};
+  battle={kind,path,onPath,rocks,hills,towers:[],foes:[],shots:[],queue:[],wave:0,waves:KINDS[kind][1],active:false,timer:0,gold:150+(run.act-1)*40+run.mods.start+run.purse};
+  run.purse=0;
   sel=null;$('over').hidden=true;hud();
   $('info').textContent='Tap grass to build. Hills give extra range.';
 }
 function startWave(){
   if(!battle||battle.active)return;
   const b=battle;b.wave++;b.active=true;
-  const scale=(1+(run.act-1)*1.3)*(1+run.row*.14)*(1+(b.wave-1)*.28)*(b.kind==='elite'?1.35:1);
+  const power=run.cards.filter(n=>n!=='Repairs'&&n!=='Salvage').length;
+  const scale=(1+(run.act-1)*1.2)*(1+run.row*.08)*(1+(b.wave-1)*.15)*(1+power*.04)*(b.kind==='elite'?1.3:1)*(run.act===1&&run.row===0?.8:1);
   const make=(hp,spd,r,color,leak=1)=>({hp:hp*scale,max:hp*scale,spd,r,color,leak,d:0,slow:0,factor:1});
-  for(let i=0;i<7+b.wave*2;i++){
+  for(let i=0;i<4+b.wave*2+run.act*2;i++){
     const t=b.wave>1&&i%4===3?make(95,.9,15,'#7b2d8e',2):b.wave>1&&i%3===2?make(20,2.4,9,'#e8862a'):make(32,1.4,11,'#c0392b');
     b.queue.push(t);
   }
-  if(b.kind==='boss'&&b.wave===b.waves)b.queue.push(make(600,.7,22,'#111',12));
+  if(b.kind==='boss'&&b.wave===b.waves)b.queue.push(make(500,.7,22,'#111',12));
   hud();
 }
 const cost=base=>Math.round(base*run.mods.cost);
+const price=k=>cost(TOWERS[k].cost*(1+.15*(battle?battle.towers.filter(t=>t.type===k).length:0)));
 const upCost=t=>cost(TOWERS[t.type].cost*t.level*.9);
 const rangeOf=t=>(TOWERS[t.type].range+(t.level-1)*.25+(t.hill?.7:0))*run.mods.range;
 function posAt(d){
@@ -180,7 +185,7 @@ function update(dt){
     const rad=S.splash?S.splash*m.splash:0;
     for(const f of rad?b.foes.filter(f=>Math.hypot(f.x-best.x,f.y-best.y)<=rad):[best]){
       f.hp-=dmg;
-      if(S.slow){f.slow=1.4+m.chill;f.factor=S.slow*m.slow}
+      if(S.slow){f.slow=1.4+m.chill;f.factor=f.r>12?.8:S.slow}
     }
     b.shots.push({x:t.x,y:t.y,tx:best.x,ty:best.y,t:.12,color:S.color,rad});
   }
@@ -188,7 +193,7 @@ function update(dt){
   b.shots=b.shots.filter(s=>(s.t-=dt)>0);
   if(run.hp<=0){run.hp=0;battle=null;hud();screen('The keep has fallen',`You reached act ${run.act}.`,[['New run','',newRun]]);return}
   if(!b.queue.length&&!b.foes.length){
-    b.active=false;b.shots=[];b.gold+=35;
+    b.active=false;b.shots=[];b.gold+=50;
     if(b.wave<b.waves)offer(()=>{});else offer(finishBattle);
   }
   hud();
@@ -209,7 +214,7 @@ function hud(){
   $('where').textContent=b?`Act ${run.act}, wave ${b.wave}/${b.waves}`:'';
   $('go').disabled=!b||b.active;
   for(const el of $('shop').children){
-    const k=el.dataset.type;el.textContent=`${TOWERS[k].name} ${cost(TOWERS[k].cost)}`;el.className=k===pick?'on':'';
+    const k=el.dataset.type;el.textContent=`${TOWERS[k].name} ${price(k)}`;el.className=k===pick?'on':'';
   }
   $('up').textContent=sel&&sel.level<3?`Upgrade ${upCost(sel)}`:sel?'Max level':'Upgrade';
   $('up').disabled=!b||!sel||sel.level>=3||b.gold<upCost(sel);
@@ -227,8 +232,8 @@ cv.addEventListener('pointerdown',e=>{
   sel=b.towers.find(t=>t.x===x&&t.y===y)||null;
   if(sel)$('info').textContent=`${TOWERS[sel.type].name}, level ${sel.level}`;
   else if(!b.onPath.has(k)&&!b.rocks.has(k)){
-    const c=cost(TOWERS[pick].cost);
-    if(b.gold>=c){b.gold-=c;b.towers.push({x,y,type:pick,level:1+run.mods.vet,cool:0,spent:c,hill:b.hills.has(k)})}
+    const c=price(pick);
+    if(b.gold>=c){b.gold-=c;b.towers.push({x,y,type:pick,level:b.towers.length?1:1+run.mods.vet,cool:0,spent:c,hill:b.hills.has(k)})}
     else $('info').textContent='Not enough gold';
   }
   hud();
